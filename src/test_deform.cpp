@@ -8,7 +8,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 2) { fprintf(stderr, "usage: %s <ref_dir> [gpu]\n", argv[0]); return 1; }
-    int gpu = argc > 2 ? atoi(argv[2]) : 1;
+    int gpu = argc > 2 ? atoi(argv[2]) : -1;
     std::string d = argv[1];
     npy::Array x = npy::load(d + "/x.npy"), off = npy::load(d + "/offset.npy"),
                mask = npy::load(d + "/mask.npy"), w = npy::load(d + "/weight.npy"),

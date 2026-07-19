@@ -22,7 +22,7 @@ static void cmp(const char* name, const std::vector<float>& a, const npy::Array&
 
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <birefnet.gguf> <dump_dir> [gpu]\n", argv[0]); return 1; }
-    int gpu = argc > 3 ? atoi(argv[3]) : 1;
+    int gpu = argc > 3 ? atoi(argv[3]) : -1;
     trellis::Model m = trellis::Model::load(argv[1], gpu);
     std::string d = argv[2];
     npy::Array in = npy::load(d + "/input.npy");        // [3,1024,1024]

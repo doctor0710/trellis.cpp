@@ -14,7 +14,7 @@ using std::vector;
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <shape_flow.gguf> <ref_dir> [gpu] [GS] [GR]\n", argv[0]); return 1; }
     const std::string gguf = argv[1], ref = argv[2];
-    const int gpu = argc > 3 ? atoi(argv[3]) : 0;
+    const int gpu = argc > 3 ? atoi(argv[3]) : -1;
     const float GS = argc > 4 ? atof(argv[4]) : 7.5f;
     const float GR = argc > 5 ? atof(argv[5]) : 0.5f;
 

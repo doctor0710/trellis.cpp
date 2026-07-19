@@ -188,7 +188,7 @@ else()
       DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/decimate_qem.comp
       COMMENT "glslc decimate_qem.comp -> SPIR-V (C array)")
     add_custom_target(trellis_decimate_spv DEPENDS ${DECIMATE_SPV_H})
-    target_sources(trellis_core PRIVATE src/decimate_qem_vk.cpp)
+    target_sources(trellis_core PRIVATE src/decimate_qem_vk.cpp src/vulkan_device.cpp)
     add_dependencies(trellis_core trellis_decimate_spv)
     # Target-level so the dispatch block in decimate_qem.cpp is active too (mirrors how the CUDA
     # path defines TRELLIS_HAVE_GPU_DECIMATE for the whole library).

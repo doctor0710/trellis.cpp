@@ -14,6 +14,10 @@ struct ggml_backend_buffer;
 
 namespace trellis {
 
+// Cross-module flags set by trellis_run before any model is loaded.
+extern bool g_require_gpu;   // --require-gpu
+extern int  g_gpu_index;    // --gpu N: -1 = auto-select best GPU, >=0 = specific GPU, <-1 = CPU
+
 // A loaded GGUF: tensor metadata (ggml_context), the weights uploaded to a
 // backend buffer (CUDA or CPU), and a name -> tensor lookup. One per checkpoint.
 struct Model {
@@ -26,8 +30,8 @@ struct Model {
     std::string config_json;   // trellis.config_json (raw model config)
     bool on_gpu = false;
 
-    // gpu < 0 -> CPU backend; otherwise CUDA device index.
-    static Model load(const std::string& path, int gpu = 0);
+    // gpu == -1 -> auto-select best GPU; gpu >= 0 -> specific GPU; gpu < -1 -> CPU.
+    static Model load(const std::string& path, int gpu = -1);
 
     ggml_tensor* get(const std::string& name) const;        // throws if missing
     ggml_tensor* try_get(const std::string& name) const;    // nullptr if missing

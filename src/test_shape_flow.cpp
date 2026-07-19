@@ -50,7 +50,7 @@ static bool compare(const char* name, const vector<float>& mine, const npy::Arra
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <shape_flow_1024.gguf> <ref_dir> [gpu]\n", argv[0]); return 1; }
     const string gguf = argv[1], ref = argv[2];
-    const int gpu = argc > 3 ? atoi(argv[3]) : 0;
+    const int gpu = argc > 3 ? atoi(argv[3]) : -1;
 
     // TRELLIS_NOFA=1 swaps FlashAttention for the soft_max path: FA carries known HR
     // hazards (KV tile padding, BF16 K/V), so A/B it against the golden tensors.

@@ -34,7 +34,7 @@ static void compare(const char* name, const vector<float>& mine, const npy::Arra
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <ss_flow.gguf> <ref_dir> [gpu]\n", argv[0]); return 1; }
     const string gguf = argv[1], ref = argv[2];
-    const int gpu = argc > 3 ? atoi(argv[3]) : 0;
+    const int gpu = argc > 3 ? atoi(argv[3]) : -1;
 
     trellis::Model m = trellis::Model::load(gguf, gpu);
     printf("loaded %s (%zu tensors)\n", m.arch.c_str(), m.tensors.size());

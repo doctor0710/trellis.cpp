@@ -8,7 +8,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <dinov3.gguf> <ref_dir> [gpu]\n", argv[0]); return 1; }
-    const int gpu = argc > 3 ? atoi(argv[3]) : 0;
+    const int gpu = argc > 3 ? atoi(argv[3]) : -1;
     trellis::Model m = trellis::Model::load(argv[1], gpu);
     npy::Array chw = npy::load(std::string(argv[2]) + "/input_chw.npy");  // [1,3,512,512]
     npy::Array gold = npy::load(std::string(argv[2]) + "/cond.npy");      // [1,1029,1024]

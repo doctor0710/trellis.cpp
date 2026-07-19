@@ -12,6 +12,8 @@
 // atomicMin, so the device MUST expose shaderBufferInt64Atomics + shaderInt64; if it does not, the
 // context init fails and decimate_qem() falls back to the CPU path.
 #include "uv_bake.h"
+#include "trellis_model.h"
+#include "vulkan_device.h"
 
 #include <vulkan/vulkan.h>
 
@@ -84,61 +86,40 @@ std::mutex g_mu;
 
 #define VKCHK(x) do { if ((x) != VK_SUCCESS) return false; } while (0)
 
-// True iff `pd` has a compute queue, a device-local + a host-visible/coherent memory type, and
-// 64-bit shader buffer atomics + shaderInt64 (both required by the propagate kernel). Fills the
-// out-params on success.
-bool device_usable(VkPhysicalDevice pd, uint32_t& qi_out, uint32_t& mt_dev_out,
-                   uint32_t& mt_host_out, bool& has_ext_out) {
-    uint32_t qn = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(pd, &qn, nullptr);
-    std::vector<VkQueueFamilyProperties> qf(qn);
-    vkGetPhysicalDeviceQueueFamilyProperties(pd, &qn, qf.data());
-    uint32_t qi = UINT32_MAX;
-    for (uint32_t i = 0; i < qn; ++i)
-        if (qf[i].queueFlags & VK_QUEUE_COMPUTE_BIT) { qi = i; break; }
-    if (qi == UINT32_MAX) return false;
-
-    VkPhysicalDeviceMemoryProperties mp;
-    vkGetPhysicalDeviceMemoryProperties(pd, &mp);
-    uint32_t mt_dev = UINT32_MAX, mt_host = UINT32_MAX;
-    for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
-        VkMemoryPropertyFlags f = mp.memoryTypes[i].propertyFlags;
-        if (mt_dev == UINT32_MAX && (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) mt_dev = i;
-        if (mt_host == UINT32_MAX &&
-            (f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) &&
-            (f & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) mt_host = i;
-    }
-    if (mt_dev == UINT32_MAX || mt_host == UINT32_MAX) return false;
-
-    // 64-bit atomics: shaderBufferInt64Atomics for atomicMin(prop[...]) and shaderInt64 for the
-    // uint64_t arithmetic the shader packs cost|id with.
-    VkPhysicalDeviceShaderAtomicInt64Features a64{
-        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_INT64_FEATURES};
-    VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-    f2.pNext = &a64;
-    vkGetPhysicalDeviceFeatures2(pd, &f2);
-    if (!a64.shaderBufferInt64Atomics || !f2.features.shaderInt64) return false;
-
-    // The atomics feature is promoted to Vulkan 1.2 core, but enabling the extension by name when
-    // the driver advertises it keeps older loaders happy; skip it if not listed.
-    bool has_ext = false;
-    uint32_t en = 0;
-    if (vkEnumerateDeviceExtensionProperties(pd, nullptr, &en, nullptr) == VK_SUCCESS && en) {
-        std::vector<VkExtensionProperties> exts(en);
-        vkEnumerateDeviceExtensionProperties(pd, nullptr, &en, exts.data());
-        for (auto& e : exts)
-            if (std::strcmp(e.extensionName, VK_KHR_SHADER_ATOMIC_INT64_EXTENSION_NAME) == 0) { has_ext = true; break; }
-    }
-
-    qi_out = qi; mt_dev_out = mt_dev; mt_host_out = mt_host; has_ext_out = has_ext;
-    return true;
-}
-
 bool pick_device() {
+    // Explicit CPU request -- skip GPU entirely.
+    if (g_gpu_index < -1) return false;
+
     uint32_t n = 0;
     if (vkEnumeratePhysicalDevices(g.instance, &n, nullptr) != VK_SUCCESS || n == 0) return false;
     std::vector<VkPhysicalDevice> devs(n);
     vkEnumeratePhysicalDevices(g.instance, &n, devs.data());
+
+    // If a specific GPU index was requested, try to select the Nth usable device.
+    if (g_gpu_index >= 0) {
+        int gpu_count = 0;
+        char best_name[256] = {0};
+        for (auto pd : devs) {
+            VkPhysicalDeviceProperties props;
+            vkGetPhysicalDeviceProperties(pd, &props);
+            if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
+
+            uint32_t qi, mt_dev, mt_host; bool has_ext;
+            if (!device_usable(pd, qi, mt_dev, mt_host, has_ext)) continue;
+
+            if (gpu_count == g_gpu_index) {
+                g.phys = pd; g.qfam = qi; g.mt_dev = mt_dev; g.mt_host = mt_host; g.has_atomic_ext = has_ext;
+                std::snprintf(best_name, sizeof(best_name), "%s", props.deviceName);
+                break;
+            }
+            gpu_count++;
+        }
+        if (g.phys != VK_NULL_HANDLE) {
+            fprintf(stderr, "[decimate_vk] using %s (index %d)\n", best_name, g_gpu_index);
+            return true;
+        }
+        fprintf(stderr, "[decimate_vk] GPU index %d out of range, falling back to auto-select\n", g_gpu_index);
+    }
 
     int best_rank = -1;
     VkDeviceSize best_heap = 0;

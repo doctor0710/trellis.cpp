@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <shape_dec.gguf> <op> [N] [gpu]\n", argv[0]); return 1; }
     const std::string op = argv[2];
     const int N   = argc > 3 ? atoi(argv[3]) : 1200000;
-    const int gpu = argc > 4 ? atoi(argv[4]) : 0;
+    const int gpu = argc > 4 ? atoi(argv[4]) : -1;
     trellis::Model m = trellis::Model::load(argv[1], gpu);
     printf("op=%s N=%d  (elements at 4096ch = %.2fG, at 1024ch = %.2fG)\n",
            op.c_str(), N, 4096.0*N/1e9, 1024.0*N/1e9);

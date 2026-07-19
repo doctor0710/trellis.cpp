@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 // plain fseek()'s offset is a 32-bit `long` under MSVC even in 64-bit builds,
@@ -31,28 +32,44 @@ int trellis_fseek64(FILE* f, int64_t offset, int origin) {
 namespace trellis {
 
 bool g_require_gpu = false;   // --require-gpu; set by trellis_run
+int  g_gpu_index = -1;       // --gpu index; -1 = auto-select, >=0 = specific GPU, <-1 = CPU; set by trellis_run
 
 static ggml_backend* make_backend(int gpu) {
-    // gpu < 0 is an explicit request for CPU.
-    if (gpu < 0) return ggml_backend_cpu_init();
+    // gpu < -1 is an explicit request for CPU (e.g. --gpu -2).
+    if (gpu < -1) return ggml_backend_cpu_init();
 #ifdef TRELLIS_USE_CUDA
     {
-        ggml_backend* b = ggml_backend_cuda_init(gpu);
+        int cuda_dev = gpu >= 0 ? gpu : 0;
+        ggml_backend* b = ggml_backend_cuda_init(cuda_dev);
         if (b) return b;
-        fprintf(stderr, "[trellis] CUDA init failed on device %d\n", gpu);
+        fprintf(stderr, "[trellis] CUDA init failed on device %d\n", cuda_dev);
     }
 #endif
-    // Generic GPU path (e.g. Vulkan when built without CUDA): pick the GPU
+    // Generic GPU path (e.g. Vulkan when built without CUDA): if gpu index is
+    // within the number of GPU devices, use it directly; otherwise pick the GPU
     // device with the most total memory — the cascade is VRAM-hungry.
     {
-        ggml_backend_dev_t best = nullptr; size_t best_mem = 0;
+        std::vector<ggml_backend_dev_t> gpus;
         for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
             ggml_backend_dev_t d = ggml_backend_dev_get(i);
             enum ggml_backend_dev_type t = ggml_backend_dev_type(d);
             // IGPU: integrated GPUs (e.g. Vulkan on a UMA APU) report a distinct type.
-            if (t != GGML_BACKEND_DEVICE_TYPE_GPU && t != GGML_BACKEND_DEVICE_TYPE_IGPU) continue;
-            ggml_backend_dev_props pr; ggml_backend_dev_get_props(d, &pr);
-            if (pr.memory_total > best_mem) { best_mem = pr.memory_total; best = d; }
+            if (t == GGML_BACKEND_DEVICE_TYPE_GPU || t == GGML_BACKEND_DEVICE_TYPE_IGPU)
+                gpus.push_back(d);
+        }
+        ggml_backend_dev_t best = nullptr;
+        size_t best_mem = 0;
+        if (gpu >= 0 && gpu <= (int)gpus.size()) {
+            // User-specified GPU index is valid — use it directly.
+            best = gpus[gpu];
+            ggml_backend_dev_props pr; ggml_backend_dev_get_props(best, &pr);
+            best_mem = pr.memory_total;
+        } else if (gpu >= 0) {
+            // gpu == -1 or index out of range: pick the GPU with the most memory.
+            for (auto d : gpus) {
+                ggml_backend_dev_props pr; ggml_backend_dev_get_props(d, &pr);
+                if (pr.memory_total > best_mem) { best_mem = pr.memory_total; best = d; }
+            }
         }
         if (best) {
             ggml_backend* b = ggml_backend_dev_init(best, nullptr);
@@ -92,7 +109,7 @@ Model Model::load(const std::string& path, int gpu) {
         m.config_json = gguf_get_val_str(m.gguf, k);
 
     m.backend = make_backend(gpu);
-    m.on_gpu  = gpu >= 0;
+    m.on_gpu  = ggml_backend_dev_type(ggml_backend_get_device(m.backend)) != GGML_BACKEND_DEVICE_TYPE_CPU;
 
     // allocate one buffer for every tensor declared in the file
     m.buffer = ggml_backend_alloc_ctx_tensors(meta, m.backend);

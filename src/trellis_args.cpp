@@ -24,7 +24,7 @@ void print_usage(const char* argv0, bool server) {
         "  -o, --output PATH       output .glb                  (default model.glb)\n"
         "      --copyright TEXT    glTF asset.copyright metadata\n"
         "  -m, --models DIR        GGUF model directory\n"
-        "      --gpu N             GPU index, <0 = CPU          (default 0)\n"
+        "      --gpu N             GPU index, -1 = auto, <-1 = CPU  (default -1)\n"
         "  -s, --seed N            RNG seed                     (default 42)\n"
         "      --res 512|1024|1536 geometry resolution\n"
         "      --max-tokens N      HR token budget              (default 49152)\n"

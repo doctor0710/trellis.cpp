@@ -7,6 +7,8 @@
 // inputs heavily, so they must live in fast device-local memory). Any failure falls
 // back to the CPU kernel.
 #include "deform_conv.h"
+#include "trellis_model.h"
+#include "vulkan_device.h"
 
 #include <vulkan/vulkan.h>
 
@@ -67,10 +69,39 @@ std::mutex g_mu;
 #define VKCHK(x) do { if ((x) != VK_SUCCESS) return false; } while (0)
 
 bool pick_device() {
+    // Explicit CPU request -- skip GPU entirely.
+    if (g_gpu_index < -1) return false;
+
     uint32_t n = 0;
     if (vkEnumeratePhysicalDevices(g.instance, &n, nullptr) != VK_SUCCESS || n == 0) return false;
     std::vector<VkPhysicalDevice> devs(n);
     vkEnumeratePhysicalDevices(g.instance, &n, devs.data());
+
+    // If a specific GPU index was requested, try to select the Nth usable device.
+    if (g_gpu_index >= 0) {
+        int gpu_count = 0;
+        char best_name[256] = {0};
+        for (auto pd : devs) {
+            VkPhysicalDeviceProperties props;
+            vkGetPhysicalDeviceProperties(pd, &props);
+            if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
+
+            uint32_t qi, mt_dev, mt_host; bool has_ext;
+            if (!device_usable(pd, qi, mt_dev, mt_host, has_ext)) continue;
+
+            if (gpu_count == g_gpu_index) {
+                g.phys = pd; g.qfam = qi; g.mt_dev = mt_dev; g.mt_host = mt_host;
+                std::snprintf(best_name, sizeof(best_name), "%s", props.deviceName);
+                break;
+            }
+            gpu_count++;
+        }
+        if (g.phys != VK_NULL_HANDLE) {
+            fprintf(stderr, "[deform_vk] using %s (index %d)\n", best_name, g_gpu_index);
+            return true;
+        }
+        fprintf(stderr, "[deform_vk] GPU index %d out of range, falling back to auto-select\n", g_gpu_index);
+    }
 
     int best_rank = -1;
     VkDeviceSize best_heap = 0;
@@ -82,31 +113,15 @@ bool pick_device() {
         // as a huge device-local heap and would win a size-only heuristic while being
         // CPU-slow. Rank real GPUs first; tie-break by device-local heap size.
         if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
+
+        uint32_t qi, mt_dev, mt_host; bool has_ext;
+        if (!device_usable(pd, qi, mt_dev, mt_host, has_ext)) continue;
+
         int rank = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU   ? 3
                  : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2
                  : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU    ? 1 : 0;
-
-        uint32_t qn = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(pd, &qn, nullptr);
-        std::vector<VkQueueFamilyProperties> qf(qn);
-        vkGetPhysicalDeviceQueueFamilyProperties(pd, &qn, qf.data());
-        uint32_t qi = UINT32_MAX;
-        for (uint32_t i = 0; i < qn; ++i)
-            if (qf[i].queueFlags & VK_QUEUE_COMPUTE_BIT) { qi = i; break; }
-        if (qi == UINT32_MAX) continue;
-
         VkPhysicalDeviceMemoryProperties mp;
         vkGetPhysicalDeviceMemoryProperties(pd, &mp);
-        uint32_t mt_dev = UINT32_MAX, mt_host = UINT32_MAX;
-        for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
-            VkMemoryPropertyFlags f = mp.memoryTypes[i].propertyFlags;
-            if (mt_dev == UINT32_MAX && (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) mt_dev = i;
-            if (mt_host == UINT32_MAX &&
-                (f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) &&
-                (f & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) mt_host = i;
-        }
-        if (mt_dev == UINT32_MAX || mt_host == UINT32_MAX) continue;
-
         VkDeviceSize heap = 0;
         for (uint32_t i = 0; i < mp.memoryHeapCount; ++i)
             if (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)

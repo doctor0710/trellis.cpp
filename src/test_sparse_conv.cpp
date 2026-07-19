@@ -25,7 +25,7 @@ static double rel(const vector<float>& mine_CN, const npy::Array& ref_NC, int C,
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <shape_dec.gguf> <ref_dir> [gpu]\n", argv[0]); return 1; }
     const std::string ref = argv[2];
-    const int gpu = argc > 3 ? atoi(argv[3]) : 0;
+    const int gpu = argc > 3 ? atoi(argv[3]) : -1;
     trellis::Model m = trellis::Model::load(argv[1], gpu);
 
     npy::Array co = npy::load(ref + "/coords.npy");    // [N,3]

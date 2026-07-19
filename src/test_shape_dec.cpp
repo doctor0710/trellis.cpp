@@ -16,7 +16,7 @@ namespace trellis { extern bool g_sparse_cast_f32; }
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <shape_dec.gguf> <ref_dir> [gpu]\n", argv[0]); return 1; }
     const std::string ref = argv[2];
-    const int gpu = argc > 3 ? atoi(argv[3]) : 0;
+    const int gpu = argc > 3 ? atoi(argv[3]) : -1;
     if (getenv("TRELLIS_F32W")) trellis::g_sparse_cast_f32 = true;
     trellis::Model m = trellis::Model::load(argv[1], gpu);
 

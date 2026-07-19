@@ -22,7 +22,7 @@ struct TrellisParams {
     std::string models = "/media/ilintar/D_SSD/models/trellis2/gguf";
     std::string host   = "127.0.0.1";                           // trellis-server only
     int      port = 8080;                                       // trellis-server only
-    int      gpu  = 0;                                          // >=0 GPU index, <0 CPU
+    int      gpu  = -1;                                         // -1 auto-select best GPU, >=0 GPU index, <-1 CPU
     uint32_t seed = 0;
 
     bool cascade    = true;     // 1024 cascade (default); --res 512 selects the light path

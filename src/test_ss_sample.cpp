@@ -12,7 +12,7 @@ using std::vector;
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s <ss_flow.gguf> <ref_dir> [gpu]\n", argv[0]); return 1; }
     const std::string gguf = argv[1], ref = argv[2];
-    const int gpu = argc > 3 ? atoi(argv[3]) : 0;
+    const int gpu = argc > 3 ? atoi(argv[3]) : -1;
 
     trellis::Model m = trellis::Model::load(gguf, gpu);
 

@@ -11,7 +11,7 @@
 using std::vector;
 int main(int argc, char** argv) {
     const std::string G = argv[1], R = argv[2];
-    const int gpu = argc > 3 ? atoi(argv[3]) : 1;
+    const int gpu = argc > 3 ? atoi(argv[3]) : -1;
     npy::Array noise = npy::load(R + "/ss_full/noise.npy");  // [1,8,16,16,16] torch c*4096+sp
     npy::Array cond = npy::load(R + "/dinov3/cond.npy");      // [1,1029,1024]
     npy::Array zref = npy::load(R + "/ss_full/z.npy");        // [1,8,16,16,16]

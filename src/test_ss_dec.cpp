@@ -8,7 +8,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s <ss_dec.gguf> <samples.npy> <ref_logits.npy> [gpu]\n", argv[0]); return 1; }
-    const int gpu = argc > 4 ? atoi(argv[4]) : 0;
+    const int gpu = argc > 4 ? atoi(argv[4]) : -1;
     trellis::Model m = trellis::Model::load(argv[1], gpu);
     npy::Array z = npy::load(argv[2]);            // [1,8,16,16,16]
     npy::Array gold = npy::load(argv[3]);         // [1,1,64,64,64]
